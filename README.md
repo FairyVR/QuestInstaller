@@ -68,12 +68,13 @@ The prototype requires a Meta USB device exposing an ADB interface and the ADB `
 | Local lint and signature | Android Lint and APK signature verification passed. |
 | Package-manager result parsing | JVM tests cover fragmented output, incomplete transfers, missing exit status, and common install failures. |
 | Workstation USB enumeration | A Quest 3S exposed an ADB-class USB interface on the workstation. |
-| Android phone → Quest 3S | Pending. No Android phone was available through the workstation for sideload and end-to-end verification. Phone model, headset OS and phone-to-headset cable setup are unrecorded. |
+| Pixel 10 phone-only smoke test | Android 17. The debug installer installed from the workstation and opened. The no-headset guidance displayed correctly, and the system picker loaded a 13 kB test APK with its app name, package ID, and version. Install remained unavailable with no headset selected. |
+| Android phone → Quest 3S | End-to-end verification pending. Headset OS and phone-to-headset cable setup are unrecorded. |
 | Hardware test cases | Share sheet intake, phone USB permission, connection check, headset authorization, APK installation, launch, updates, denial, and disconnect recovery are pending. |
 
 | Target combination | Android-to-Quest status |
 | --- | --- |
-| USB-host Android phone → Quest 3S | First hardware target. Pending. |
+| Pixel 10 (Android 17) → Quest 3S | Phone-only smoke test passed. Direct USB connection, authorization, install, and launch are pending. |
 | Second Android phone brand → Quest 3S | Pending. |
 | USB-host Android phone → Quest 3 | Untested. |
 | USB-host Android phone → Quest 2 | Untested. |
