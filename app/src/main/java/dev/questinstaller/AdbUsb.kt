@@ -22,8 +22,10 @@ internal data class QuestPort(
     val output: UsbEndpoint,
 ) {
     companion object {
+        const val META_VENDOR_ID = 0x2833
+
         fun find(device: UsbDevice): QuestPort? {
-            if (device.vendorId != 0x2833) return null
+            if (device.vendorId != META_VENDOR_ID) return null
             for (index in 0 until device.interfaceCount) {
                 val intf = device.getInterface(index)
                 if (intf.interfaceClass != 255 || intf.interfaceSubclass != 66 ||

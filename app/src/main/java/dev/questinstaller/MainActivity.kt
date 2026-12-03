@@ -28,6 +28,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var pick: Button
     private lateinit var connect: Button
+    private lateinit var check: Button
     private lateinit var install: Button
     private lateinit var cancel: Button
     private val worker = Executors.newSingleThreadExecutor()
@@ -36,7 +37,7 @@ class MainActivity : Activity() {
     private var apkName = ""
     private var selected: QuestPort? = null
     private var pending: QuestPort? = null
-    private var operation: QuestInstall? = null
+    private var operation: QuestConnection? = null
     private var stopping = false
     private var readingSelection = false
 
@@ -48,7 +49,7 @@ class MainActivity : Activity() {
                     pending = null
                     if (isConnected(port) && usb.hasPermission(port.device)) {
                         selected = port
-                        show("USB access granted. Review the APK and headset before installing.")
+                        show("USB permission granted. Check the connection to verify headset authorization.")
                     } else {
                         show("USB access was denied or the Quest was disconnected. Select the Quest and retry.")
                     }
@@ -61,7 +62,7 @@ class MainActivity : Activity() {
                         selected = null
                         pending = null
                         if (operation != null) {
-                            stop("Quest disconnected. Check Unknown Sources before retrying if installation had started.")
+                            stop("Quest disconnected. Reconnect and select it again. If you started an install, check Unknown Sources before retrying.")
                         } else show("Quest disconnected. Reconnect the USB cable and select the headset again.")
                     }
                 }
@@ -108,6 +109,11 @@ class MainActivity : Activity() {
         pick = button("Choose APK") { openPicker() }
         deviceLabel = label("")
         connect = button("Select Quest") { selectQuest() }
+        check = button("Check connection") {
+            selected?.let { port ->
+                startOperation(port) { connection, update -> connection.check(update) }
+            }
+        }
         install = button("Review install") { confirm() }
         cancel = button("Cancel") {
             stop("Canceled. Check Unknown Sources before retrying if installation had started.")
@@ -138,6 +144,7 @@ class MainActivity : Activity() {
         val idle = operation == null && pending == null && !readingSelection
         pick.isEnabled = idle
         connect.isEnabled = idle
+        check.isEnabled = idle && selected != null
         install.isEnabled = idle && apk != null && selected != null
         cancel.isEnabled = operation != null && !stopping
     }
@@ -198,7 +205,14 @@ class MainActivity : Activity() {
         when (ports.size) {
             0 -> {
                 selected = null
-                show("No Quest ADB device found. Check Developer Mode, the USB data cable and phone USB host support.")
+                val message = when {
+                    !packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST) ->
+                        "This phone does not report USB host support."
+                    usb.deviceList.values.any { it.vendorId == QuestPort.META_VENDOR_ID } ->
+                        "Quest detected without a debugging interface. Enable Developer Mode, wake the headset, then reconnect."
+                    else -> "No Quest detected. Use a USB data cable and check that the phone is the USB host."
+                }
+                show(message)
             }
             1 -> requestAccess(ports.single())
             else -> AlertDialog.Builder(this).setTitle("Select Quest")
@@ -241,7 +255,9 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Install") { _, _ ->
                 if (selected === port && isConnected(port) && usb.hasPermission(port.device)) {
-                    startInstall(port, file)
+                    startOperation(port) { connection, update ->
+                        QuestInstall(applicationContext, connection, file).run(update)
+                    }
                 } else {
                     selected = null
                     show("Quest USB access was lost. Select the headset again.")
@@ -249,17 +265,22 @@ class MainActivity : Activity() {
             }.show()
     }
 
-    private fun startInstall(port: QuestPort, file: Uri) {
-        val task = QuestInstall(applicationContext, usb, port, file)
+    private fun startOperation(
+        port: QuestPort,
+        run: (QuestConnection, (String) -> Unit) -> String,
+    ) {
+        val task = QuestConnection(usb, port)
         operation = task
-        show("Starting install…")
+        show("Starting…")
         worker.execute {
             val message = try {
-                task.run { update ->
+                run(task) { update ->
                     runOnUiThread { if (operation === task && !stopping) show(update) }
                 }
             } catch (error: Exception) {
-                error.message ?: "Could not install the APK."
+                error.message ?: "Could not complete the Quest operation."
+            } finally {
+                task.close()
             }
             runOnUiThread {
                 if (operation === task) {

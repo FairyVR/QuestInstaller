@@ -1,10 +1,8 @@
 package dev.questinstaller
 
 import android.content.Context
-import android.hardware.usb.UsbManager
 import android.net.Uri
 import java.io.ByteArrayOutputStream
-import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -13,13 +11,9 @@ import java.nio.ByteOrder
 
 internal class QuestInstall(
     private val context: Context,
-    private val manager: UsbManager,
-    private val port: QuestPort,
+    private val connection: QuestConnection,
     private val apk: Uri,
-) : Closeable {
-    @Volatile private var canceled = false
-    private var session: AdbUsb? = null
-
+) {
     fun run(status: (String) -> Unit): String {
         status("Reading the selected APK…")
         val staged = File.createTempFile("selected-", ".tmp", context.cacheDir)
@@ -27,27 +21,13 @@ internal class QuestInstall(
             stage(staged)
             val size = staged.length()
             if (size == 0L) throw IOException("The selected APK is empty. Choose a standalone APK.")
-            checkActive()
-            if (manager.deviceList[port.device.deviceName] != port.device ||
-                !manager.hasPermission(port.device)) {
-                throw IOException("Quest USB access was lost. Select the headset and grant access again.")
-            }
-            val usb = AdbUsb(manager, port)
-            synchronized(this) {
-                if (canceled) usb.close()
-                checkActive()
-                session = usb
-            }
-            status("Connecting to the Quest…")
-            usb.authenticate { status("Put on the headset and approve USB debugging.") }
-            status("Installing the selected APK…")
-            return staged.inputStream().buffered().use { input ->
-                // The open descriptor remains readable after unlinking on Android.
-                staged.delete()
-                install(input, size, usb)
+            return connection.withAdb(status) { usb ->
+                staged.inputStream().buffered().use { input ->
+                    staged.delete()
+                    install(input, size, usb, status)
+                }
             }
         } finally {
-            close()
             staged.delete()
         }
     }
@@ -60,7 +40,7 @@ internal class QuestInstall(
                 destination.outputStream().buffered().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
-                        checkActive()
+                        connection.checkActive()
                         val count = input.read(buffer)
                         if (count < 0) break
                         output.write(buffer, 0, count)
@@ -68,22 +48,18 @@ internal class QuestInstall(
                 }
             }
         } catch (e: Exception) {
-            checkActive()
+            connection.checkActive()
             throw IOException("Could not read or stage the APK. Choose a local file and check free phone storage.", e)
         }
     }
 
-    private fun checkActive() {
-        if (canceled) throw IOException("Install canceled.")
-    }
-
-    @Synchronized override fun close() {
-        canceled = true
-        session?.close()
-        session = null
-    }
-
-    private fun install(input: InputStream, size: Long, usb: AdbUsb): String {
+    private fun install(
+        input: InputStream,
+        size: Long,
+        usb: AdbUsb,
+        status: (String) -> Unit,
+    ): String {
+        status("Transferring APK…")
         // Only the staged byte count enters the command. The filename and URI stay on the phone.
         usb.send(OPEN, 1, 0, "shell,v2,raw:cmd package install -r -S $size\u0000".toByteArray())
         val opened = usb.receive()
@@ -117,6 +93,7 @@ internal class QuestInstall(
         }
 
         var remaining = size
+        var lastReported = 0
         while (remaining > 0 && result.exitCode == null && !streamClosed) {
             val length = usb.stdinChunkSize(remaining)
             val bytes = littleEndian(length + 5).put(0).putInt(length).array()
@@ -129,8 +106,14 @@ internal class QuestInstall(
             usb.send(WRTE, 1, remote, bytes)
             remaining -= length
             receiveUntilAcknowledged()
+            val percent = ((size - remaining).toDouble() / size * 100).toInt()
+            if (remaining > 0 && percent >= lastReported + 5) {
+                status("Transferring APK… $percent%")
+                lastReported = percent
+            }
         }
         if (!streamClosed && result.exitCode == null) {
+            status("Waiting for the Quest to finish installing…")
             usb.send(WRTE, 1, remote, littleEndian(5).put(4).putInt(0).array())
             while (!streamClosed && result.exitCode == null) receiveUntilAcknowledged()
         }
