@@ -12,7 +12,6 @@ import android.hardware.usb.UsbManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.OpenableColumns
 import android.view.WindowInsets
 import android.widget.Button
 import android.widget.LinearLayout
@@ -33,8 +32,7 @@ class MainActivity : Activity() {
     private lateinit var cancel: Button
     private val worker = Executors.newSingleThreadExecutor()
     private val permissionAction = "dev.questinstaller.USB_PERMISSION." + UUID.randomUUID()
-    private var apk: Uri? = null
-    private var apkName = ""
+    private var apk: SelectedApk? = null
     private var selected: QuestPort? = null
     private var pending: QuestPort? = null
     private var operation: QuestConnection? = null
@@ -127,6 +125,32 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(usbEvents, filter, RECEIVER_NOT_EXPORTED)
         else @Suppress("DEPRECATION") registerReceiver(usbEvents, filter)
         show("Connect a Quest in Developer Mode with a USB data cable.")
+        if (savedInstanceState == null) readSharedApk(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        readSharedApk(intent)
+    }
+
+    private fun readSharedApk(intent: Intent) {
+        if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return
+        if (operation != null || readingSelection) {
+            show("Finish the current operation, then share the APK again.")
+            return
+        }
+        @Suppress("DEPRECATION")
+        val uri = if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            intent.getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_STREAM) as? Uri
+        }
+        if (intent.action != Intent.ACTION_SEND || uri == null ||
+            (intent.clipData?.itemCount ?: 0) > 1 || uri.scheme != "content") {
+            show("Share one standalone APK from Files.")
+            return
+        }
+        selectApk(uri)
     }
 
     private fun show(message: String) {
@@ -135,7 +159,7 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        apkLabel.text = if (apk == null) "No APK selected" else apkName
+        apkLabel.text = apk?.description ?: "No APK selected"
         deviceLabel.text = when {
             pending != null -> "Waiting for phone USB permission"
             selected != null -> "Selected headset: ${name(selected!!)}"
@@ -168,25 +192,34 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != 1 || resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
+        data?.data?.let(::selectApk)
+    }
+
+    private fun selectApk(uri: Uri) {
+        if (operation != null || readingSelection) {
+            show("Finish the current operation, then select the APK again.")
+            return
+        }
+        apk?.close()
+        apk = null
         readingSelection = true
-        show("Checking selected file…")
+        show("Reading selected APK…")
         worker.execute {
-            val fileName = runCatching {
-                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { if (it.moveToFirst()) it.getString(0) else null }
-            }.getOrNull()
+            val result = runCatching { SelectedApk.read(applicationContext, uri) }
             runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                readingSelection = false
-                if (fileName == null || !fileName.endsWith(".apk", ignoreCase = true)) {
-                    apk = null
-                    show("Choose a readable standalone .apk file.")
-                } else {
-                    apk = uri
-                    apkName = fileName
-                    show("APK selected.")
+                if (isDestroyed) {
+                    result.getOrNull()?.close()
+                    return@runOnUiThread
                 }
+                readingSelection = false
+                apk = result.getOrNull()
+                show(result.fold(
+                    onSuccess = { "APK ready for review." },
+                    onFailure = {
+                        (it as? ApkSelectionException)?.message
+                            ?: "Could not read the APK. Save it locally and check available phone storage."
+                    },
+                ))
             }
         }
     }
@@ -251,12 +284,14 @@ class MainActivity : Activity() {
         val port = selected ?: return
         val file = apk ?: return
         AlertDialog.Builder(this).setTitle("Install APK?")
-            .setMessage("Install $apkName on ${name(port)}? A compatible version may replace the installed app.")
+            .setMessage("${file.description}\n\nHeadset: ${name(port)}\n\nA compatible version may replace the installed app.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Install") { _, _ ->
-                if (selected === port && isConnected(port) && usb.hasPermission(port.device)) {
+                if (apk !== file || operation != null || readingSelection) {
+                    show("Review the current APK before installing.")
+                } else if (selected === port && isConnected(port) && usb.hasPermission(port.device)) {
                     startOperation(port) { connection, update ->
-                        QuestInstall(applicationContext, connection, file).run(update)
+                        QuestInstall(connection, file).run(update)
                     }
                 } else {
                     selected = null
@@ -302,6 +337,7 @@ class MainActivity : Activity() {
         unregisterReceiver(usbEvents)
         operation?.close()
         operation = null
+        apk?.close()
         worker.shutdownNow()
         super.onDestroy()
     }

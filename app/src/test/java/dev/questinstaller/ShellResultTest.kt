@@ -35,6 +35,7 @@ class ShellResultTest {
         val failures = mapOf(
             "INSTALL_FAILED_UPDATE_INCOMPATIBLE" to "Signing conflict",
             "INSTALL_FAILED_INSUFFICIENT_STORAGE" to "insufficient storage",
+            "INSTALL_FAILED_MISSING_SPLIT" to "standalone build",
             "INSTALL_FAILED_VERSION_DOWNGRADE" to "newer version",
         )
         for ((code, explanation) in failures) {

@@ -1,55 +1,24 @@
 package dev.questinstaller
 
-import android.content.Context
-import android.net.Uri
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 internal class QuestInstall(
-    private val context: Context,
     private val connection: QuestConnection,
-    private val apk: Uri,
+    private val apk: SelectedApk,
 ) {
     fun run(status: (String) -> Unit): String {
-        status("Reading the selected APK…")
-        val staged = File.createTempFile("selected-", ".tmp", context.cacheDir)
-        try {
-            stage(staged)
-            val size = staged.length()
-            if (size == 0L) throw IOException("The selected APK is empty. Choose a standalone APK.")
-            return connection.withAdb(status) { usb ->
-                staged.inputStream().buffered().use { input ->
-                    staged.delete()
-                    install(input, size, usb, status)
-                }
-            }
-        } finally {
-            staged.delete()
+        connection.checkActive()
+        val input = try {
+            apk.file.inputStream().buffered()
+        } catch (error: IOException) {
+            throw IOException("The selected APK is unavailable. Choose the file again.", error)
         }
-    }
-
-    private fun stage(destination: File) {
-        try {
-            val source = context.contentResolver.openInputStream(apk)
-                ?: throw IOException("The document provider returned no file.")
-            source.use { input ->
-                destination.outputStream().buffered().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        connection.checkActive()
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            connection.checkActive()
-            throw IOException("Could not read or stage the APK. Choose a local file and check free phone storage.", e)
+        return input.use {
+            connection.withAdb(status) { usb -> install(it, apk.size, usb, status) }
         }
     }
 
@@ -169,6 +138,8 @@ internal class ShellResult {
             "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in response ||
                 "INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES" in response ->
                 "Signing conflict. Select an APK signed with the same key as the installed app."
+            "INSTALL_FAILED_MISSING_SPLIT" in response ->
+                "This APK requires other APK files. Choose a standalone build."
             "INSTALL_FAILED_INSUFFICIENT_STORAGE" in response ->
                 "The headset has insufficient storage. Free space and retry."
             "INSTALL_FAILED_VERSION_DOWNGRADE" in response ->
