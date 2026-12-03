@@ -2,6 +2,8 @@
 
 A phone-first tool for Quest owners who already have an APK and lack a computer to install it. The first target is Android over USB with Quest 3S. A Windows drag-and-drop companion follows after validating the phone path. iPhone and headset-only installation are separate research questions.
 
+**Experimental prototype.** The Android app builds locally. Phone-to-Quest installation and launch are pending hardware verification.
+
 ## First milestone
 
 On an Android phone with USB host support, pick a standalone APK through the system file picker, connect a Quest with a USB-C data cable, approve USB access on the phone, approve debugging in the headset, and tap Install. Confirm the test app opens from Library → Unknown Sources. The headset needs Developer Mode.
@@ -29,7 +31,7 @@ Use JDK 17 and an Android SDK with Platform 35, Build Tools 35.0.0, and Platform
 export JAVA_HOME=/path/to/jdk-17
 export ANDROID_HOME=/path/to/Android/Sdk
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
-./gradlew :app:assembleDebug :app:lintDebug
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
@@ -54,7 +56,11 @@ The prototype requires a Meta USB device exposing an ADB interface and the ADB `
 | --- | --- |
 | Local build | Debug APK assembled with JDK 17, Gradle 8.10.2, SDK 35 and Build Tools 35.0.0. |
 | Local lint and signature | Android Lint and APK signature verification passed. |
-| Package-manager result parsing | Local fixtures passed for fragmented output, missing exit status, signing conflicts, insufficient storage and downgrade errors. |
+| Package-manager result parsing | JVM tests cover fragmented output, incomplete transfers, missing exit status, and common install failures. |
 | Workstation USB enumeration | A Quest 3S exposed an ADB-class USB interface on the workstation. |
 | Android phone → Quest 3S | Pending. No Android phone was available through the workstation for sideload and end-to-end verification. Phone model, headset OS and phone-to-headset cable setup are unrecorded. |
 | Hardware test cases | Phone USB permission, headset authorization, APK installation, launch, denial and disconnect recovery are pending. Other phone and headset combinations are untested. |
+
+## License
+
+[Apache License 2.0](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for the Gradle Wrapper.

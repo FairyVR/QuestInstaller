@@ -41,7 +41,11 @@ internal class QuestInstall(
             status("Connecting to the Quest…")
             usb.authenticate { status("Put on the headset and approve USB debugging.") }
             status("Installing the selected APK…")
-            return staged.inputStream().buffered().use { install(it, size, usb) }
+            return staged.inputStream().buffered().use { input ->
+                // The open descriptor remains readable after unlinking on Android.
+                staged.delete()
+                install(input, size, usb)
+            }
         } finally {
             close()
             staged.delete()
@@ -134,9 +138,10 @@ internal class QuestInstall(
     }
 }
 
-private class ShellResult {
+internal class ShellResult {
     private val header = littleEndian(5)
-    private val output = ByteArrayOutputStream()
+    private val stdout = ByteArrayOutputStream()
+    private val stderr = ByteArrayOutputStream()
     private var kind = 0
     private var remaining = 0
     var exitCode: Int? = null
@@ -145,6 +150,7 @@ private class ShellResult {
     fun accept(data: ByteArray) {
         val source = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
         while (source.hasRemaining()) {
+            if (exitCode != null) throw IOException("Unexpected output after the package installer exited.")
             if (remaining == 0) {
                 while (source.hasRemaining() && header.hasRemaining()) header.put(source.get())
                 if (header.hasRemaining()) return
@@ -160,6 +166,7 @@ private class ShellResult {
             if (kind == 3 && count == 1) {
                 exitCode = source.get().toInt() and 255
             } else {
+                val output = if (kind == 1) stdout else stderr
                 val capture = minOf(count, 8192 - output.size())
                 output.write(source.array(), source.position(), capture)
                 source.position(source.position() + count)
@@ -169,10 +176,12 @@ private class ShellResult {
     }
 
     fun message(bytesUnsent: Long): String {
-        val response = output.toString(Charsets.UTF_8.name()).trim()
-        if (exitCode == 0 && bytesUnsent == 0L && response.lineSequence().any { it.trim() == "Success" }) {
+        val stdoutText = stdout.toString(Charsets.UTF_8.name()).trim()
+        val stderrText = stderr.toString(Charsets.UTF_8.name()).trim()
+        if (exitCode == 0 && bytesUnsent == 0L && stdoutText == "Success") {
             return "Installed. Open the app from Library → Unknown Sources on the Quest."
         }
+        val response = listOf(stdoutText, stderrText).filter(String::isNotBlank).joinToString("\n")
         val detail = when {
             "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in response ||
                 "INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES" in response ->
