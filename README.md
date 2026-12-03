@@ -2,7 +2,7 @@
 
 A phone-first tool for Quest owners who already have an APK and lack a computer to install it. The first target is Android over USB with Quest 3S. A Windows drag-and-drop companion follows after validating the phone path. iPhone and headset-only installation are separate research questions.
 
-**Experimental prototype.** The Android app builds locally. Phone-to-Quest installation and launch are pending hardware verification.
+**Experimental prototype.** Install and launch were verified on a Pixel 10 connected to a Quest 3S. See the hardware results before trying another combination.
 
 ## First milestone
 
@@ -69,12 +69,12 @@ The prototype requires a Meta USB device exposing an ADB interface and the ADB `
 | Package-manager result parsing | JVM tests cover fragmented output, incomplete transfers, missing exit status, and common install failures. |
 | Workstation USB enumeration | A Quest 3S exposed an ADB-class USB interface on the workstation. |
 | Pixel 10 phone-only smoke test | Android 17. The debug installer installed from the workstation and opened. The no-headset guidance displayed correctly, and the system picker loaded a 13 kB test APK with its app name, package ID, and version. Install remained unavailable with no headset selected. |
-| Android phone → Quest 3S | End-to-end verification pending. Headset OS and phone-to-headset cable setup are unrecorded. |
-| Hardware test cases | Share sheet intake, phone USB permission, connection check, headset authorization, APK installation, launch, updates, denial, and disconnect recovery are pending. |
+| Pixel 10 → Quest 3S | With Developer Mode enabled, the user confirmed phone USB access and headset debugging authorization through **Check connection**. The standalone version 1 test APK installed and opened from **Unknown Sources**. The user then shared version 2 from Files, reviewed its preview, installed it over version 1, and reopened the headset app showing version 2. The test APKs were signed with the same local debug key. |
+| Remaining hardware cases | USB permission denial, headset debugging denial, signing conflicts, and disconnect recovery. Headset OS version and cable details have not yet been recorded. |
 
 | Target combination | Android-to-Quest status |
 | --- | --- |
-| Pixel 10 (Android 17) → Quest 3S | Phone-only smoke test passed. Direct USB connection, authorization, install, and launch are pending. |
+| Pixel 10 (Android 17) → Quest 3S | Connection check, fresh install, launch, Android Share, and same-signer update passed. |
 | Second Android phone brand → Quest 3S | Pending. |
 | USB-host Android phone → Quest 3 | Untested. |
 | USB-host Android phone → Quest 2 | Untested. |
