@@ -39,12 +39,22 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 ## Sideload onto the phone and try an install
 
 1. Enable USB debugging on the Android phone (Android 8.0 or newer), connect it to the workstation, and approve the workstation's debugging prompt. Run `adb -d install -r app/build/outputs/apk/debug/app-debug.apk` with only the phone attached. Alternatively, copy the installer APK to the phone and open it in Files. Android may ask for permission to install apps from that source.
-2. Copy a small, benign standalone test APK onto the phone. Open **Quest Installer** and choose that file with **Choose APK**.
-3. Disconnect the phone from the workstation. Enable Developer Mode on the Quest 3S, wake and unlock it, then connect it to the phone using a USB-C data cable. The phone must be the USB host. Select the Quest in the installer and grant the phone's USB permission.
-4. Tap **Review install**, check the APK and headset, then tap **Install**. On first use, put on the headset and approve the USB debugging prompt for the phone installer. After the installer reports success, open the test app from **Library → Unknown Sources**.
-5. Repeat with a new USB permission session and deny the phone's request. Check that installation stays unavailable and that you can retry. When practical, deny or leave the headset prompt unanswered and confirm that the installer reports the authorization timeout. During a separate attempt, disconnect the cable and verify the phone reports the loss and requires headset selection again. If the link drops near completion, check Unknown Sources before retrying.
+2. Disconnect the phone from the workstation. Enable Developer Mode on the Quest 3S, wake and unlock it, then connect it to the phone using a USB-C data cable. The phone must be the USB host. Open **Quest Installer**, tap **Select Quest**, and grant the phone's USB permission.
+3. Tap **Check connection**. Put on the headset and approve the USB debugging prompt for the phone installer. The check should report an authenticated Quest connection. If the Quest asks again during installation, approve the new prompt there.
+4. Copy a small, benign standalone APK onto the phone. In Files, select it and tap **Share → Quest Installer**, or tap **Choose APK** in the installer. Review the file size and, when the phone can read them, the app name, package ID, and version.
+5. Tap **Review install**, check the APK and headset, then tap **Install**. Wait for the transfer and the Quest's installation result. After success, open the test app from **Library → Unknown Sources**.
 
-The prototype requires a Meta USB device exposing an ADB interface and the ADB `shell_v2` feature. It stages the selected document temporarily in the phone's private cache and streams it to Android's package manager. It keeps its host key in Android Keystore and waits for the package manager's success output and exit status. It passes the normal update flag so a compatible APK can replace the same app. The Windows companion remains the next milestone, with drag-and-drop and the same device status flow using an existing Platform-Tools installation.
+### Hardware test checklist
+
+- Try both **Choose APK** and **Share → Quest Installer**. Confirm that a shared file stays at the review step until the user explicitly installs it.
+- Install a benign test app and launch it. Try a same-signer update and confirm the updated app launches. If available, try the same package signed with a different key and verify the installer shows the signing error.
+- Start a fresh USB permission session and deny the phone's request. Confirm that install and connection check stay unavailable and that selecting the headset again lets you retry.
+- During another attempt, deny or leave the headset debugging prompt unanswered. Confirm the installer reports the authorization failure or timeout.
+- Disconnect during a separate install and check that the phone reports the loss and requires headset selection again. If it drops near completion, check Unknown Sources before retrying.
+
+Record the phone model, Android version, Quest model, Horizon OS version, cable or adapter type, and individual results. Keep serial numbers, USB IDs unique to the device, APKs, and debugging keys out of reports.
+
+The prototype requires a Meta USB device exposing an ADB interface and the ADB `shell_v2` feature. It previews a copy in the phone's private cache and streams that same copy to Android's package manager. Choose a standalone APK. App bundles, split sets, and accompanying OBB data are outside the current install flow. It keeps its host key in Android Keystore and waits for the package manager's success output and exit status. It passes the normal update flag so a compatible APK can replace the same app. The Windows companion remains the next milestone, with drag-and-drop and the same device status flow using an existing Platform-Tools installation.
 
 ### USB ADB implementation
 
@@ -59,7 +69,14 @@ The prototype requires a Meta USB device exposing an ADB interface and the ADB `
 | Package-manager result parsing | JVM tests cover fragmented output, incomplete transfers, missing exit status, and common install failures. |
 | Workstation USB enumeration | A Quest 3S exposed an ADB-class USB interface on the workstation. |
 | Android phone → Quest 3S | Pending. No Android phone was available through the workstation for sideload and end-to-end verification. Phone model, headset OS and phone-to-headset cable setup are unrecorded. |
-| Hardware test cases | Phone USB permission, headset authorization, APK installation, launch, denial and disconnect recovery are pending. Other phone and headset combinations are untested. |
+| Hardware test cases | Share sheet intake, phone USB permission, connection check, headset authorization, APK installation, launch, updates, denial, and disconnect recovery are pending. |
+
+| Target combination | Android-to-Quest status |
+| --- | --- |
+| USB-host Android phone → Quest 3S | First hardware target. Pending. |
+| Second Android phone brand → Quest 3S | Pending. |
+| USB-host Android phone → Quest 3 | Untested. |
+| USB-host Android phone → Quest 2 | Untested. |
 
 ## License
 
