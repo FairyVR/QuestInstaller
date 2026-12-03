@@ -1,8 +1,8 @@
 # Quest Installer
 
-A phone-first tool for Quest owners who already have an APK and lack a computer to install it. The first target is Android over USB with Quest 3S. A Windows drag-and-drop companion follows after validating the phone path. iPhone and headset-only installation are separate research questions.
+Install a standalone APK on a Meta Quest over USB. Use the Android app for direct phone-to-headset installation or the [Windows desktop companion](desktop/README.md) for drag-and-drop installation from a PC.
 
-**Experimental prototype.** Install and launch were verified on a Pixel 10 connected to a Quest 3S. See the hardware results before trying another combination.
+**Experimental prototype.** Install and launch were verified on a Pixel 10 connected to a Quest 3S. The Windows companion has a packaged preview, and its headset install flow is pending hardware verification.
 
 ## First milestone
 
@@ -54,7 +54,7 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 Record the phone model, Android version, Quest model, Horizon OS version, cable or adapter type, and individual results. Keep serial numbers, USB IDs unique to the device, APKs, and debugging keys out of reports.
 
-The prototype requires a Meta USB device exposing an ADB interface and the ADB `shell_v2` feature. It previews a copy in the phone's private cache and streams that same copy to Android's package manager. Choose a standalone APK. App bundles, split sets, and accompanying OBB data are outside the current install flow. It keeps its host key in Android Keystore and waits for the package manager's success output and exit status. It passes the normal update flag so a compatible APK can replace the same app. The Windows companion remains the next milestone, with drag-and-drop and the same device status flow using an existing Platform-Tools installation.
+The prototype requires a Meta USB device exposing an ADB interface and the ADB `shell_v2` feature. It previews a copy in the phone's private cache and streams that same copy to Android's package manager. Choose a standalone APK. App bundles, split sets, and accompanying OBB data are outside the current install flow. It keeps its host key in Android Keystore and waits for the package manager's success output and exit status. It passes the normal update flag so a compatible APK can replace the same app.
 
 ### USB ADB implementation
 
