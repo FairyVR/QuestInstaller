@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "QuestInstaller"
 include(":app")
+include(":desktop")
